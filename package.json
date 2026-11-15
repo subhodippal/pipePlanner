@@ -1,0 +1,11 @@
+{
+  "name": "pipe-path-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D plumbing puzzle game (three.js PWA)",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "license": "MIT"
+}

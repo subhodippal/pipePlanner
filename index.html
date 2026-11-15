@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Pipe Path 3D</title>
+  <meta name="description" content="A 3D plumbing puzzle. Join pipes to carry water from the pump to the taps using the shortest route. 40 levels, works offline.">
+  <meta name="theme-color" content="#0b7fc7">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pipe Path">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <!-- Icon set -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+      <symbol id="i-clear" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 10v6M14 10v6"/></symbol>
+      <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.6.5.8 1.2.8 2.4h6c0-1.2.2-1.9.8-2.4A6 6 0 0 0 12 3z"/></symbol>
+      <symbol id="i-rot-r" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
+      <symbol id="i-rot-l" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l5 6M22 9l-5 6"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></symbol>
+      <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17h.01"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M3 12h5a4 4 0 0 1 4 4v5M12 3v5a4 4 0 0 0 4 4h5"/></symbol>
+      <symbol id="i-tap" viewBox="0 0 24 24"><path d="M4 8h9a3 3 0 0 1 3 3v2"/><path d="M8 5v3M5 5h6"/><path d="M16 17c0 1.1-.6 2-1.2 2s-1.2-.9-1.2-2 1.2-2.6 1.2-2.6S16 15.9 16 17z" fill="currentColor"/></symbol>
+      <symbol id="i-pump" viewBox="0 0 24 24"><circle cx="9" cy="13" r="5"/><path d="M14 13h7M17 10v6M9 8V4M6 4h6"/><circle cx="9" cy="13" r="1.5" fill="currentColor"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-lockpad" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/></symbol>
+    </defs>
+  </svg>
+
+  <div id="bg" aria-hidden="true"></div>
+  <canvas id="c" aria-label="Puzzle board"></canvas>
+
+  <!-- In-game HUD -->
+  <div id="hud" class="hidden">
+    <header class="topbar" id="topbar">
+      <button id="btnMenu" class="icon-btn" aria-label="Pause menu"><svg><use href="#i-menu"/></svg></button>
+      <div class="lvl-card">
+        <div class="lvl-row"><span id="lvlTitle" class="lvl-title">Level 1</span><span id="lvlStars" class="lvl-stars"></span></div>
+        <div class="chips">
+          <span class="chip" title="Shortest route (for 3 stars)"><svg><use href="#i-target"/></svg>Goal <b id="goalBest">0</b></span>
+          <span class="chip live" title="Pipes linked to the pump"><svg><use href="#i-link"/></svg>Used <b id="goalUsed">0</b></span>
+          <span class="chip taps" id="tapChip" title="Taps with water"><svg><use href="#i-tap"/></svg>Taps <b id="tapCount">0/1</b></span>
+        </div>
+      </div>
+      <button id="btnSound" class="icon-btn" aria-label="Sound on or off"><svg class="on"><use href="#i-sound"/></svg><svg class="off"><use href="#i-mute"/></svg></button>
+    </header>
+    <div id="status" class="status" aria-live="polite"></div>
+    <div id="toast" aria-live="polite"></div>
+
+    <!-- Camera controls -->
+    <div id="viewCtl" class="view-ctl">
+      <button id="viewL" aria-label="Rotate view left"><svg><use href="#i-rot-l"/></svg></button>
+      <button id="viewR" aria-label="Rotate view right"><svg><use href="#i-rot-r"/></svg></button>
+      <button id="viewReset" aria-label="Reset view"><svg><use href="#i-eye"/></svg></button>
+    </div>
+
+    <!-- Toolbar for the selected pipe (sits just above the controls) -->
+    <div id="ctxBar" class="ctx hidden">
+      <span id="ctxName" class="ctx-name"></span>
+      <button id="ctxRotL" aria-label="Rotate left"><svg><use href="#i-rot-l"/></svg></button>
+      <button id="ctxRotR" aria-label="Rotate right"><svg><use href="#i-rot-r"/></svg></button>
+      <button id="ctxValve" class="valve" aria-label="Open or close the water lock"><svg><use href="#i-lock"/></svg><span>Open</span></button>
+      <button id="ctxRemove" class="danger" aria-label="Remove pipe"><svg><use href="#i-trash"/></svg></button>
+    </div>
+
+    <div class="dock" id="dock">
+      <div id="pieces" class="pieces" role="toolbar" aria-label="Pipe pieces"></div>
+      <div class="actions">
+        <button id="btnUndo" class="act" aria-label="Undo"><svg><use href="#i-undo"/></svg><span>Undo</span></button>
+        <button id="btnReset" class="act" aria-label="Clear board"><svg><use href="#i-clear"/></svg><span>Clear</span></button>
+        <button id="btnFlow" class="flow-btn" aria-label="Start the pump"><svg><use href="#i-pump"/></svg><span>Start pump</span></button>
+        <button id="btnHint" class="act" aria-label="Hint"><svg><use href="#i-hint"/></svg><span>Hint</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main menu -->
+  <section id="scrMenu" class="screen">
+    <div class="card menu-card">
+      <div class="logo-art" aria-hidden="true">
+        <svg viewBox="0 0 160 70">
+          <rect x="6" y="38" width="26" height="26" rx="6" fill="#1f6fd6"/><circle cx="19" cy="40" r="8" fill="#e0483d"/>
+          <path d="M32 51 H62 A12 12 0 0 0 74 39 V30 A12 12 0 0 1 86 18 H124" fill="none" stroke="#c76a2f" stroke-width="13" stroke-linecap="round"/>
+          <path d="M32 51 H62 A12 12 0 0 0 74 39 V30 A12 12 0 0 1 86 18 H124" fill="none" stroke="#7fd2ff" stroke-width="6" stroke-linecap="round" class="logo-flow"/>
+          <path d="M124 18 h8 a6 6 0 0 1 6 6 v6" fill="none" stroke="#cfd8e0" stroke-width="8" stroke-linecap="round"/>
+          <path d="M138 38 c0 4-2 7-4 7s-4-3-4-7 4-8 4-8 4 4 4 8z" fill="#2aa3ff" class="logo-drop"/>
+          <path d="M120 56 h36 l-4 10 h-28z" fill="#f6f8fb" stroke="#cfd8e0" stroke-width="2"/>
+        </svg>
+      </div>
+      <h1 class="logo">Pipe Path<small>3D</small></h1>
+      <p class="tagline">Connect the pump to the taps.<br>Shortest route wins.</p>
+      <button id="btnPlay" class="btn btn-primary big"><svg><use href="#i-play"/></svg><span id="playLabel">Play</span></button>
+      <button id="btnLevels" class="btn btn-blue"><svg><use href="#i-grid"/></svg>Levels</button>
+      <div class="row">
+        <button id="btnHelp" class="btn btn-ghost small"><svg><use href="#i-help"/></svg>How to play</button>
+        <button id="btnSettings" class="btn btn-ghost small"><svg><use href="#i-gear"/></svg>Settings</button>
+      </div>
+      <button id="btnInstall" class="btn btn-ghost small hidden"><svg><use href="#i-download"/></svg>Install app</button>
+      <div id="menuStars" class="menu-stars"></div>
+    </div>
+  </section>
+
+  <!-- Level select -->
+  <section id="scrLevels" class="screen hidden">
+    <div class="card wide">
+      <div class="card-head"><button class="icon-btn flat" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Levels</h2><span id="levelsStars" class="head-stars"></span></div>
+      <div id="levelGrid" class="level-grid"></div>
+    </div>
+  </section>
+
+  <!-- Pause -->
+  <section id="scrPause" class="screen hidden">
+    <div class="card">
+      <h2>Paused</h2>
+      <button id="btnResume" class="btn btn-primary"><svg><use href="#i-play"/></svg>Resume</button>
+      <button id="btnRestart" class="btn btn-ghost"><svg><use href="#i-restart"/></svg>Restart level</button>
+      <button id="btnPauseLevels" class="btn btn-ghost"><svg><use href="#i-grid"/></svg>Levels</button>
+      <div class="row">
+        <button id="btnPauseHelp" class="btn btn-ghost small"><svg><use href="#i-help"/></svg>Help</button>
+        <button id="btnPauseSettings" class="btn btn-ghost small"><svg><use href="#i-gear"/></svg>Settings</button>
+      </div>
+      <button id="btnQuit" class="btn btn-ghost small"><svg><use href="#i-home"/></svg>Main menu</button>
+    </div>
+  </section>
+
+  <!-- New mechanic intro -->
+  <section id="scrIntro" class="screen hidden">
+    <div class="card intro">
+      <div class="badge-new">NEW</div>
+      <div id="introIcon" class="intro-icon"></div>
+      <h2 id="introTitle"></h2>
+      <p id="introText" class="intro-text"></p>
+      <button id="btnIntroOk" class="btn btn-primary">Let's go</button>
+    </div>
+  </section>
+
+  <!-- Level complete -->
+  <section id="scrWin" class="screen hidden">
+    <div class="card">
+      <h2 id="winTitle">Level complete!</h2>
+      <div id="winStars" class="win-stars"><i></i><i></i><i></i></div>
+      <div class="win-stats">
+        <div><small>Your route</small><b id="winUsed">0</b></div>
+        <div><small>Shortest</small><b id="winBest">0</b></div>
+      </div>
+      <p id="winText" class="muted center"></p>
+      <button id="btnNext" class="btn btn-primary"><svg><use href="#i-play"/></svg>Next level</button>
+      <div class="row">
+        <button id="btnRetry" class="btn btn-ghost small"><svg><use href="#i-restart"/></svg><span id="retryLabel">Retry</span></button>
+        <button id="btnWinLevels" class="btn btn-ghost small"><svg><use href="#i-grid"/></svg>Levels</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings -->
+  <section id="scrSettings" class="screen hidden">
+    <div class="card">
+      <div class="card-head"><button class="icon-btn flat" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>Settings</h2><span></span></div>
+      <label class="toggle"><span>Sound effects</span><input type="checkbox" data-set="sound"><i></i></label>
+      <label class="toggle"><span>Music &amp; ambience</span><input type="checkbox" data-set="music"><i></i></label>
+      <label class="toggle"><span>Vibration</span><input type="checkbox" data-set="vibrate"><i></i></label>
+      <label class="toggle"><span>Live water preview<br><small>pipes linked to the pump glow blue</small></span><input type="checkbox" data-set="live"><i></i></label>
+      <label class="toggle"><span>High quality graphics<br><small>sharper, smoother shadows · applies after reload</small></span><input type="checkbox" data-set="hq"><i></i></label>
+      <button id="btnResetProgress" class="btn btn-ghost small danger">Reset progress</button>
+    </div>
+  </section>
+
+  <!-- Help -->
+  <section id="scrHelp" class="screen hidden">
+    <div class="card help wide">
+      <div class="card-head"><button class="icon-btn flat" data-back aria-label="Back"><svg><use href="#i-back"/></svg></button><h2>How to play</h2><span></span></div>
+      <div class="help-body">
+        <p class="lead">Bring water from the <b>pump</b> to <b>every tap</b>, using as few pipes as you can.</p>
+        <ol class="steps">
+          <li><b>Pick</b> a pipe in the tray, then <b>tap a tile</b>. You can also <b>drag</b> it onto the board.</li>
+          <li><b>Tap</b> a placed pipe to <b>turn</b> it. Tap a <b>water lock</b> to open or close it. The toolbar above the tray turns or removes the selected pipe, and <b>holding</b> a pipe removes it quickly.</li>
+          <li><b>Drag</b> empty space to rotate and tilt the view. <b>Pinch</b> to zoom, and twist or move two fingers to turn or pan. The eye button resets the view.</li>
+          <li>Press <b>Start pump</b>. Every open pipe end must be joined, or the water leaks.</li>
+          <li>Match the <b>target</b> length for ★★★.</li>
+        </ol>
+        <div id="helpPieces" class="help-pieces"></div>
+        <p class="muted">Rocks, crates, barrels and bushes block the way. <b>⚡ Electric boxes</b> block the way too, and a leak next to one causes a short circuit! Pipes with <b>gold bolts</b> are fixed.</p>
+        <p class="muted keys">Keyboard: 1–6 pick · R turn · Space opens or closes a lock · X remove · Ctrl+Z undo · Enter start · H hint · Esc pause · arrows / Q E W S rotate and tilt the view · + − zoom · 0 resets the view. Mouse: drag or right-drag to orbit, wheel to zoom, Shift-drag to pan.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="loading" class="loading"><div class="spin"></div>Laying pipes…</div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
