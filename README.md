@@ -11,11 +11,19 @@ Everything on the board is a 3D model with real shadows.
 
 ## Features
 
-- **40 levels that get bigger and tougher:** boards grow from **8×8 to 11×12**. Later levels have more obstacles, more fixed pipes, smaller trays and longer routes.
-- **Obstacles:** rocks, stacked crates, oil drums, bushes and **⚡ live electric boxes**. The electric boxes have hazard floors, warning signs, a humming glow and random sparks. If water leaks next to one, you get a **short circuit** with a big spark burst.
-- **Two-tap levels** (every third level from level 7, and every other level later on): split the flow so both taps fill.
-- **Six pieces:** straight, bend, 3-way joint, 4-way joint, **water lock** (open or close it by tapping) and crossover.
-- **Every level is checked.** Levels are generated from fixed seeds, the solution is verified by running the water simulation, and the solver's route length sets the ★★★ target.
+- **40 levels in eight steps, easy to confusing:** boards grow from **7×7 to 11×12**.
+  1. one pump, one tap, a pond to go around
+  2. fixed pipes you have to pass through, and locked water locks
+  3. one pump, **two taps** (3-way joints)
+  4. **two pumps** feeding one or two taps
+  5. two pumps and two taps whose routes **must cross** (crossover or a 4-way joint)
+  6. one or two pumps, **three taps** (4-way joints)
+  7. crossings with a third tap
+  8. the full puzzle: tight stock, lots of fixed and decoy pipes, short timer
+- **Limited stock:** you only get the pipes the route needs plus a few spares (none at all in the last levels), so you have to find the shortest path. There is more than one way to finish: for example, a crossover or a 4-way joint can join two routes.
+- **Planning timer (2 minutes):** build before the clock runs out. Then the **pump starts by itself** and the water creeps along the pipes you have built, very slowly. You can **keep building ahead of it**; pipes the water has reached are fixed in place. If it waits at an open end for about 8 seconds it spills and the level restarts.
+- **Fixed pipes:** bolted-down pieces on the route that the water has to pass through (including crossovers and water locks that start closed), plus fixed **decoy** pipes that lead nowhere.
+- **Big obstacles instead of single blocks:** **lakes** with moving water, **forests** with swaying trees, **rocky ground**, and animated blockers dotted around the board: **windmills, cogs and crabs**. Live ⚡ electric boxes are still there. If water leaks next to one, you get a **short circuit**.
 - **Animations:**
   - Pipes drop in with a spin, squash on landing and kick up a dust ring with sparkles. They spin smoothly when turned.
   - The pump spins up: the hand wheel and fan turn, the body vibrates, the gauge needle rises and the lamp goes green.

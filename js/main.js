@@ -1,7 +1,7 @@
 // Game controller: UI screens, input, level state, scoring and progress.
 import { World } from './scene.js';
-import { getLevel, LEVEL_COUNT, paramsFor } from './levels.js';
-import { simulateFlow, staticCells } from './logic.js';
+import { getLevel, LEVEL_COUNT, tagsFor } from './levels.js';
+import { simulateFlow, staticCells, sourcesOf } from './logic.js';
 import { TYPES, TYPE_ORDER, maskOf, rotationCount, DX, DY, opp, has, key, equivalent } from './pipes.js';
 import { pieceSVG, featureSVG } from './icons.js';
 import { sfx, setSound, setMusic, unlockAudio, startFlow, stopFlow, startMotor, stopMotor } from './audio.js';
@@ -13,9 +13,9 @@ const store = {
   load(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
   save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const progress = Object.assign({ stars: {}, seen: {}, seenHelp: false }, store.load('pipepath.v2.progress', {}));
+const progress = Object.assign({ stars: {}, seen: {}, seenHelp: false }, store.load('pipepath.v3.progress', {}));
 const settings = Object.assign({ sound: true, music: true, vibrate: true, live: true, hq: !/Mobi|Android/i.test(navigator.userAgent) }, store.load('pipepath.settings', {}));
-const saveProgress = () => store.save('pipepath.v2.progress', progress);
+const saveProgress = () => store.save('pipepath.v3.progress', progress);
 const saveSettings = () => store.save('pipepath.settings', settings);
 setSound(settings.sound);
 setMusic(settings.music);
@@ -79,9 +79,9 @@ function renderLevelGrid() {
   for (let i = 0; i < LEVEL_COUNT; i++) {
     const b = document.createElement('button');
     const st = starsOf(i), open = isUnlocked(i);
-    const dual = paramsFor(i).dual;
+    const tags = tagsFor(i);
     b.className = 'lvl' + (open ? '' : ' locked') + (st ? ' done' : '') + (open && i === cur && !st ? ' current' : '');
-    b.innerHTML = `<span class="n">${open ? i + 1 : '<svg><use href="#i-lockpad"/></svg>'}</span><span class="s">${starIcons(st)}</span>` + (dual && open ? '<span class="tag">2 taps</span>' : '');
+    b.innerHTML = `<span class="n">${open ? i + 1 : '<svg><use href="#i-lockpad"/></svg>'}</span><span class="s">${starIcons(st)}</span>` + (tags.length && open ? `<span class="tag">${tags.join(' · ')}</span>` : '');
     b.disabled = !open;
     b.setAttribute('aria-label', open ? `Level ${i + 1}, ${st} stars` : `Level ${i + 1}, locked`);
     b.addEventListener('click', () => { sfx.tap(); startLevel(i); });
@@ -135,17 +135,21 @@ const INTROS = {
   valve: { icon: 'valve', title: 'Water lock', text: '<b>Tap</b> a lock to open it (<b style="color:#22b455">green</b>) or close it (<b style="color:#e5483f">red</b>). A closed lock stops the water <b>without leaking</b>. Red locks on your route must be opened!' },
   dual: { icon: 'dual', title: 'Two taps', text: '<b>Both taps</b> need water! Split the flow with a <b>3-way joint</b> and reach them both using as few pipes as you can.' },
   quad: { icon: 'quad', title: '4-way joint', text: 'Sends water out of <b>all four sides</b>. Put a <b>closed water lock</b> on any side you don\'t need.' },
-  quadlock: { icon: 'quadlock', title: 'No 3-way joints!', text: 'Build one yourself: a <b>4-way joint</b> plus a <b>closed water lock</b> on the spare side.' },
+  pumps: { icon: 'dual', title: 'Several pumps', text: 'This level has <b>more than one pump</b>. Every pump must be joined to the pipework or its water spills. Join them all up and fill every tap.' },
+  timer: { icon: 'valve', title: 'Planning time', text: 'You have <b>2 minutes</b> to build. Then the pump <b>starts by itself</b> and the water creeps along your pipes <b>very slowly</b>. You can keep building ahead of it, but pipes the water has reached are fixed. If it waits at an open end too long, it spills.' },
+  blockers: { icon: 'fixed', title: 'Lakes, forests & movers', text: '<b>Lakes, forests, rocks</b> and things that <b>move</b> (windmills, cogs, crabs) block the way. Plan a route around them. You only get a few pipes, so think short!' },
   cross: { icon: 'cross', title: 'Crossover', text: 'Two <b>separate</b> channels: one goes straight, the other bridges over it. Use it where routes cross, or as a straight pipe.' },
 };
 function introsFor(l) {
   const out = [];
+  if (l.index === 1) out.push('timer');
+  if (l.index === 5) out.push('blockers');
   if (l.locked.some((p) => p.type !== 'valve')) out.push('fixed');
   if (l.inventory.tee) out.push('tee');
-  if (l.inventory.valve || l.locked.some((p) => p.type === 'valve')) out.push('valve');
+  if (l.locked.some((p) => p.type === 'valve')) out.push('valve');
   if (l.dual) out.push('dual');
-  if (l.params.quadLock) out.push('quadlock');
-  else if (l.inventory.quad) out.push('quad');
+  if (l.sources.length > 1) out.push('pumps');
+  if (l.inventory.quad) out.push('quad');
   if (l.inventory.cross) out.push('cross');
   return out.filter((k) => !progress.seen[k]);
 }
@@ -166,6 +170,7 @@ $('btnIntroOk').addEventListener('click', () => { sfx.tap(); nextIntro(); });
 
 // ---------- level lifecycle ----------
 function startLevel(i) {
+  stopLive();
   levelIndex = i;
   level = getLevel(i);
   statics = staticCells(level);
@@ -186,6 +191,7 @@ function startLevel(i) {
   $('lvlStars').innerHTML = starIcons(starsOf(i));
   $('goalBest').textContent = level.best;
   $('tapChip').classList.toggle('hidden', level.drains.length < 2);
+  resetTimer();
   renderTray();
   refreshLive();
   updateInsets();
@@ -198,9 +204,40 @@ function startLevel(i) {
 function levelToast() {
   if (levelIndex === 0) toast('Pick a pipe below, then tap a tile next to the pump', 4500);
   else if (level.locked.some((p) => p.type === 'valve' && !p.open && level.solution.some((s) => s.x === p.x && s.y === p.y))) toast('A red water lock blocks the route. Tap it to open!', 3500);
-  else if (level.dual) toast(`Fill both taps · target ${level.best} pipes`, 2600);
-  else toast(`Level ${levelIndex + 1} · target ${level.best} pipes`, 2000);
+  else if (level.dual || level.sources.length > 1) toast(`${level.sources.length > 1 ? level.sources.length + ' pumps · ' : ''}${level.drains.length} taps · target ${level.best} pipes${level.time ? ' · ' + fmtTime(level.time) : ''}`, 3000);
+  else toast(`Level ${levelIndex + 1} · target ${level.best} pipes${level.time ? ' · ' + fmtTime(level.time) : ''}`, 2400);
 }
+
+// ---------- planning timer ----------
+// When the time runs out the pump starts by itself and the water creeps along slowly.
+let timeLeft = 0, timerLast = 0;
+const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
+function resetTimer() {
+  timeLeft = level.time || 0;
+  timerLast = performance.now();
+  $('timerChip').classList.toggle('hidden', !timeLeft);
+  paintTimer();
+}
+function paintTimer() {
+  if (!level || !level.time) return;
+  const chip = $('timerChip');
+  $('timerVal').textContent = fmtTime(Math.max(0, timeLeft));
+  chip.classList.toggle('low', timeLeft <= 15);
+  chip.classList.toggle('crit', timeLeft <= 5);
+}
+setInterval(() => {
+  const now = performance.now();
+  const dt = (now - timerLast) / 1000;
+  timerLast = now;
+  if (!level || !level.time || !playing || busy || flowing || anyScreen() || document.hidden) return;
+  const before = timeLeft;
+  timeLeft = Math.max(0, timeLeft - Math.min(dt, 1));
+  paintTimer();
+  if (before > 5 && timeLeft <= 5) { toast('5 seconds left! Then the water starts creeping along', 2200); sfx.error(); }
+  if (timeLeft <= 0) {
+    startLiveFlow();
+  }
+}, 250);
 
 function snapshot() {
   const placed = [], valves = {};
@@ -231,12 +268,14 @@ function restore(snap) {
 }
 function undo() {
   if (busy) return;
+  if (flowing) { toast('The water is flowing, so there is no undo now'); return; }
   if (!undoStack.length) { toast('Nothing to undo'); return; }
   restore(undoStack.pop());
   sfx.remove();
 }
 function resetBoard() {
   if (busy) return;
+  if (flowing) { toast('The water is flowing, so you can\'t clear the board now'); return; }
   if (!snapshot().placed.length) { toast('The board is already clear'); return; }
   pushUndo();
   const snap = snapshot();
@@ -257,7 +296,7 @@ function sideScore(x, y, d) {
   const nx = x + DX[d], ny = y + DY[d];
   const k = cellKind(nx, ny);
   if (k === 'out' || k === 'rock') return -1;
-  if (k === 'source') return level.source.dir === opp(d) ? 4 : -1;
+  if (k === 'source') return sourcesOf(level).find((t) => t.x === nx && t.y === ny).dir === opp(d) ? 4 : -1;
   if (k === 'drain') return level.drains.find((t) => t.x === nx && t.y === ny).dir === opp(d) ? 4 : -1;
   if (k === 'pipe') { const h = pieces.get(key(nx, ny)); return has(maskOf(h.type, h.rot), opp(d)) ? 3 : -0.5; }
   return 0;
@@ -305,7 +344,7 @@ function place(x, y, type) {
 function rotateAt(x, y, dirSign = 1) {
   const h = pieces.get(key(x, y));
   if (!h) return;
-  if (h.locked) { toast('Fixed pipes can\'t be turned'); sfx.error(); return; }
+  if (isLocked(h)) { toast(h.locked ? 'Fixed pipes can\'t be turned' : 'The water is already here'); sfx.error(); return; }
   if (rotationCount(h.type) === 1) { toast(`The ${TYPES[h.type].name.toLowerCase()} is the same in every direction`); return; }
   pushUndo();
   world.rotatePiece(h, (h.rot + dirSign + 4) & 3, dirSign);
@@ -327,7 +366,7 @@ function toggleValve(h) {
 function removeAt(x, y) {
   const k = key(x, y), h = pieces.get(k);
   if (!h) return;
-  if (h.locked) { toast('Fixed pipes can\'t be removed'); sfx.error(); return; }
+  if (isLocked(h)) { toast(h.locked ? 'Fixed pipes can\'t be removed' : 'The water is already here'); sfx.error(); return; }
   pushUndo();
   world.removePiece(h);
   pieces.delete(k);
@@ -350,7 +389,7 @@ function movePiece(h, x, y) {
 /** Tapping a piece on the board. */
 function tapPiece(h) {
   if (h.type === 'valve') { selectPiece(h); toggleValve(h); return; }
-  if (h.locked) { selectPiece(null); toast('Fixed pipe: it can\'t be moved or turned'); sfx.error(); return; }
+  if (isLocked(h)) { selectPiece(null); toast(h.locked ? 'Fixed pipe: it can\'t be moved or turned' : 'The water is already here'); sfx.error(); return; }
   selectPiece(h);
   rotateAt(h.x, h.y, 1);
 }
@@ -365,16 +404,16 @@ function syncCtx() {
   const bar = $('ctxBar');
   const h = selected;
   if (!h || busy || !playing || anyScreen()) { bar.classList.add('hidden'); return; }
-  const canRot = !h.locked && rotationCount(h.type) > 1;
+  const canRot = !isLocked(h) && rotationCount(h.type) > 1;
   $('ctxRotL').classList.toggle('hidden', !canRot);
   $('ctxRotR').classList.toggle('hidden', !canRot);
-  $('ctxRemove').classList.toggle('hidden', h.locked);
+  $('ctxRemove').classList.toggle('hidden', isLocked(h));
   const v = $('ctxValve');
   v.classList.toggle('hidden', h.type !== 'valve');
   v.classList.toggle('closed', !h.open);
   v.querySelector('span').textContent = h.open ? 'Open' : 'Closed';
   $('ctxName').textContent = (h.locked ? 'Fixed ' : '') + TYPES[h.type].name;
-  const visible = canRot || !h.locked || h.type === 'valve';
+  const visible = canRot || !isLocked(h) || h.type === 'valve';
   bar.classList.toggle('hidden', !visible);
   positionCtx();
 }
@@ -493,7 +532,7 @@ function electricNear(x, y) {
 }
 
 function startPump() {
-  if (busy || !level) return;
+  if (busy || flowing || !level) return;
   busy = true;
   document.body.classList.add('busy');
   selectPiece(null);
@@ -535,7 +574,81 @@ function startPump() {
   });
 }
 
+// ---------- slow live flow ----------
+// When the planning time is over the pump starts by itself. The water creeps along the pipes you have
+// built and keeps following new ones, so you can still add to the route. Pipes the water has already
+// reached are fixed in place. If the water reaches an open end and nobody closes the gap in time, it spills.
+const LIVE_SEC_PER_TILE = 1.7; // very slow
+const LIVE_GRACE_TILES = 5;    // about 8 s to close a gap
+let flowing = false, liveT = -1.2, liveLast = 0, wetKeys = new Set(), liveReached = [], liveNoteAt = 0;
+const isLocked = (h) => h.locked || (flowing && wetKeys.has(key(h.x, h.y)));
+
+function startLiveFlow() {
+  if (flowing || busy || !level) return;
+  flowing = true;
+  liveT = -1.2;
+  liveLast = performance.now();
+  wetKeys = new Set();
+  liveReached = level.drains.map(() => false);
+  selectPiece(null);
+  hideScreens();
+  document.body.classList.add('flowing');
+  $('btnFlow').disabled = true;
+  startMotor(); startFlow();
+  toast('Time is up! The pump started. Water creeps along your pipes. Keep building ahead of it!', 4200);
+}
+function stopLive() {
+  if (!flowing) return;
+  flowing = false;
+  wetKeys = new Set();
+  document.body.classList.remove('flowing');
+  $('btnFlow').disabled = false;
+  stopFlow(); stopMotor();
+}
+setInterval(() => {
+  if (!flowing || !level) return;
+  const now = performance.now();
+  const dt = Math.min(0.5, (now - liveLast) / 1000);
+  liveLast = now;
+  if (anyScreen() || document.hidden) return; // paused with the menu
+  liveT += dt / LIVE_SEC_PER_TILE;
+  const f = simulateFlow(level, pieces, statics);
+  world.liveWater(f, pieces, liveT);
+  wetKeys = new Set(f.segments.filter((s) => s.t <= liveT).map((s) => key(s.x, s.y)));
+  f.reached.forEach((t, i) => {
+    if (t >= 0 && liveT >= t + 0.6 && !liveReached[i]) { liveReached[i] = true; world.fillTap(i); sfx.splash(); sfx.pour(); vibrate(15); }
+  });
+  // gaps: the front waits at an open end for a while, then spills
+  let worst = null;
+  for (const lk of f.leaks) {
+    const wait = liveT - (lk.t + 1);
+    if (wait > 0 && (!worst || wait > worst.wait)) worst = { lk, wait };
+  }
+  if (worst) {
+    const left = Math.max(0, LIVE_GRACE_TILES - worst.wait) * LIVE_SEC_PER_TILE;
+    $('status').textContent = "Water is waiting at an open end! Fix it in " + Math.ceil(left) + "s";
+    if (now - liveNoteAt > 1500) { liveNoteAt = now; world.flash(worst.lk.x, worst.lk.y); sfx.tick(); }
+    if (worst.wait >= LIVE_GRACE_TILES) { liveSpill(worst.lk); return; }
+  } else {
+    const maxReach = Math.max(...f.reached);
+    if (f.win && liveT >= maxReach + 1) { stopLive(); levelComplete(f.cells.size); return; }
+    $('status').textContent = f.win ? 'Route complete. Water is on its way…' : 'Water is flowing. Keep building ahead of it';
+  }
+}, 100);
+function liveSpill(lk) {
+  stopLive();
+  busy = true; // no more building while it spills
+  document.body.classList.add('busy');
+  const hz = electricNear(lk.x + DX[lk.dir], lk.y + DY[lk.dir]);
+  if (hz) { world.shortCircuit(hz.x, hz.y); sfx.short(); }
+  world.spawnLeak(lk);
+  sfx.leak(); vibrate([40, 40, 40]); world.shake();
+  toast('The water spilled! Build faster next time', 2800);
+  setTimeout(() => startLevel(levelIndex), 2600);
+}
+
 function levelComplete(used) {
+  busy = true; // also stops the planning timer from restarting the pump
   const best = level.best;
   const stars = used <= best ? 3 : used <= best + 2 ? 2 : 1;
   if (stars > starsOf(levelIndex)) { progress.stars[levelIndex] = stars; saveProgress(); }
@@ -596,7 +709,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const cell = world.pickCell(e.clientX, e.clientY);
   const h = cell.inside ? pieces.get(key(cell.x, cell.y)) : null;
   down = { id: e.pointerId, sx: e.clientX, sy: e.clientY, cell, h, dragging: false, longFired: false, timer: 0 };
-  if (h && !h.locked) {
+  if (h && !isLocked(h)) {
     down.timer = setTimeout(() => {
       if (!down || down.dragging) return;
       down.longFired = true;
@@ -632,7 +745,7 @@ canvas.addEventListener('pointermove', (e) => {
     const moved = Math.hypot(e.clientX - down.sx, e.clientY - down.sy);
     if (moved > DRAG_PX) clearTimeout(down.timer);
     if (!down.dragging && moved > DRAG_PX && !down.longFired) {
-      if (down.h && !down.h.locked) { down.dragging = true; selectPiece(null); sfx.tap(); }
+      if (down.h && !isLocked(down.h)) { down.dragging = true; selectPiece(null); sfx.tap(); }
       else {
         // Dragging empty space (or a fixed piece) turns the camera instead.
         orbitDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: down.sx, sy: down.sy, moved: true };
@@ -699,8 +812,9 @@ function endBoardPointer(e, cancelled) {
     selectPiece(null);
     if (k === 'rock') {
       const kind = (level.rocks.find(([rx, ry]) => rx === x && ry === y) || [])[2];
+      const MSG = { lake: 'A lake: build around it', forest: 'Dense forest: build around it', boulders: 'Rocky ground: build around it', windmill: 'A windmill is in the way', gear: 'A big cog is in the way', crab: 'A crab lives here. Go around!' };
       if (kind === 'electric') { toast('⚡ Live electric box! Never let water leak next to it'); sfx.spark(0.08); }
-      else { toast('Blocked: build around it'); sfx.error(); }
+      else { toast(MSG[kind] || 'Blocked: build around it'); sfx.error(); }
     }
     else if (k === 'source') toast('The pump. Water comes out where the blue arrow points');
     else if (k === 'drain') toast('A tap. Bring water in where the green arrow points');
@@ -786,7 +900,7 @@ click('btnWinLevels', () => { sfx.tap(); backStack.length = 0; show('scrLevels',
 click('btnUndo', undo);
 click('btnReset', resetBoard);
 click('btnHint', hint);
-click('btnFlow', startPump);
+click('btnFlow', () => startPump());
 
 // ---------- keyboard ----------
 window.addEventListener('keydown', (e) => {
@@ -842,6 +956,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 if (/[?&]debug/.test(location.search)) {
   window.__pp = {
     world, startLevel, select: selectPiece,
+    fill: (n = 999) => { let i = 0; for (const p of level.solution) { if (i >= n) break; if (pieces.has(key(p.x, p.y))) continue; pieces.set(key(p.x, p.y), world.addPiece(p.x, p.y, p.type, p.rot, false, false, p.open !== false)); i++; } refreshLive(); },
     state: () => ({ level, levelIndex, inv, busy, pieces: [...pieces.values()].map(({ x, y, type, rot, locked, open }) => ({ x, y, type, rot, locked, open })) }),
   };
 }

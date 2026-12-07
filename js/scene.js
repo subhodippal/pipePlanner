@@ -286,6 +286,8 @@ export class World {
     this.taps = [];
     this.arrows = [];
     this.hazards = [];
+    this.blockers = []; // animated obstacles (windmills, gears, crabs...)
+    this.pumps = [];
     this.heads = [];
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
@@ -303,6 +305,12 @@ export class World {
   // ---------- environment ----------
   buildEnvironment() {
     const seaGeo = new THREE.PlaneGeometry(90, 90, 90, 90);
+    this.lakeU = { uTime: { value: 0 } };
+    this.mats.lake = new THREE.ShaderMaterial({
+      uniforms: this.lakeU,
+      vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: 'uniform float uTime; varying vec3 vW; void main(){ float r = sin(vW.x * 5.0 + uTime * 1.6) * 0.5 + sin(vW.z * 6.5 - uTime * 1.2) * 0.5 + sin((vW.x + vW.z) * 9.0 + uTime * 2.2) * 0.35; vec3 deep = vec3(0.05, 0.30, 0.62); vec3 lite = vec3(0.26, 0.66, 0.92); vec3 c = mix(deep, lite, smoothstep(-0.9, 1.2, r)); c += vec3(1.0) * smoothstep(1.0, 1.25, r) * 0.3; gl_FragColor = vec4(c, 1.0); }',
+    });
     this.seaMat = new THREE.ShaderMaterial({
       vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, transparent: true, depthWrite: false,
       uniforms: { uTime: { value: 0 }, uHalf: { value: new THREE.Vector2(5, 5) } },
@@ -487,6 +495,8 @@ export class World {
     this.taps = [];
     this.arrows = [];
     this.hazards = [];
+    this.blockers = [];
+    this.pumps = [];
     this.pumpOn = false;
     const { w, h } = level;
     this.seaMat.uniforms.uHalf.value.set(w / 2 + 0.75, h / 2 + 0.75);
@@ -540,8 +550,10 @@ export class World {
       m.makeTranslation(p.x, -0.06, p.z);
       tiles.setMatrixAt(i, m);
       const k = kindAt.get(x + ',' + y);
-      if (k && k !== 'electric') col.set(0x8c6d47);
-      else col.set((x + y) % 2 ? 0x5cab3c : 0x50a034).offsetHSL(0, 0, Math.sin(x * 12.9 + y * 78.2) * 0.012);
+      col.set((x + y) % 2 ? 0x5cab3c : 0x50a034).offsetHSL(0, 0, Math.sin(x * 12.9 + y * 78.2) * 0.012);
+      if (k === 'lake') col.set(0xc9b06a);            // sandy lake bed
+      else if (k === 'forest') col.set(0x3f8a33);     // shaded forest floor
+      else if (k === 'boulders') col.set(0x8a8573);   // gravel
       tiles.setColorAt(i++, col);
     }
     tiles.receiveShadow = true;
@@ -553,18 +565,162 @@ export class World {
     for (const [x, y, kind = 'rock'] of level.rocks) {
       const g = new THREE.Group();
       this.cellPos(x, y, g.position);
-      this['make_' + kind](g, rnd);
-      g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const same = (dx, dy) => kindAt.get((x + dx) + ',' + (y + dy)) === kind;
+      this['make_' + kind](g, rnd, { x, y, same });
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = kind !== 'lake'; o.receiveShadow = true; } });
       this.board.add(g);
     }
 
-    this.buildPump(level.source);
+    (level.sources || [level.source]).forEach((s) => this.buildPump(s));
     level.drains.forEach((d) => this.buildTap(d));
     for (const s of this.sparkles) this.resetSparkle(s, true);
     this.view.zoom = this.viewT.zoom = 1;
     this.resetView(false);
     this.viewDirty = true;
     this.applyView();
+  }
+
+  /** One cell of a lake: moving water, a sandy rim on the sides that face dry land, lily pads. */
+  make_lake(g, rnd, { same }) {
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 1.02), this.mats.lake);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = 0.02;
+    g.add(water);
+    const sides = [[0, -1, 0], [1, 0, 1], [0, 1, 2], [-1, 0, 3]];
+    for (const [dx, dy, d] of sides) {
+      if (same(dx, dy)) continue;
+      const bank = new THREE.Mesh(new RoundedBoxGeometry(d % 2 ? 0.14 : 1.0, 0.1, d % 2 ? 1.0 : 0.14, 1, 0.04), this.mats.sand);
+      bank.position.set(dx * 0.46, 0.04, dy * 0.46);
+      g.add(bank);
+    }
+    for (let k = 0; k < 2; k++) {
+      if (rnd() < 0.45) continue;
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 14), this.mats.bush);
+      pad.position.set((rnd() - 0.5) * 0.6, 0.035, (rnd() - 0.5) * 0.6);
+      g.add(pad);
+      this.blockers.push({ kind: 'pad', obj: pad, base: pad.position.clone(), ph: rnd() * 6 });
+      if (rnd() < 0.5) {
+        const flower = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), this.mats.red);
+        flower.position.y = 0.03; pad.add(flower);
+      }
+    }
+  }
+
+  /** A patch of forest: swaying pines. */
+  make_forest(g, rnd) {
+    const n = 2 + (rnd() < 0.5 ? 1 : 0);
+    for (let k = 0; k < n; k++) {
+      const t = new THREE.Group();
+      const s = 0.75 + rnd() * 0.55;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.26, 7), this.mats.crateDark);
+      trunk.position.y = 0.13;
+      t.add(trunk);
+      for (let c = 0; c < 3; c++) {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24 - c * 0.05, 0.3, 8), c % 2 ? this.mats.bushLight : this.mats.bush);
+        cone.position.y = 0.3 + c * 0.2;
+        t.add(cone);
+      }
+      const a = (k / n) * Math.PI * 2 + rnd();
+      t.position.set(Math.cos(a) * 0.22, 0, Math.sin(a) * 0.22);
+      t.scale.setScalar(s);
+      g.add(t);
+      this.blockers.push({ kind: 'sway', obj: t, ph: rnd() * 6, amp: 0.025 + rnd() * 0.02 });
+    }
+  }
+
+  /** Rocky ground: heaps of big boulders that join up with their neighbours. */
+  make_boulders(g, rnd) {
+    const n = 3 + Math.floor(rnd() * 2);
+    for (let k = 0; k < n; k++) {
+      const r = new THREE.Mesh(this.geo.rock, k % 2 ? this.mats.rockDark : this.mats.rock);
+      const s = 1.5 + rnd() * 0.9;
+      r.scale.set(s, s * (0.8 + rnd() * 0.4), s);
+      const a = rnd() * Math.PI * 2, off = k ? 0.22 + rnd() * 0.12 : 0;
+      r.position.set(Math.cos(a) * off, 0.1 * s, Math.sin(a) * off);
+      r.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+      g.add(r);
+    }
+    const moss = new THREE.Mesh(this.geo.bush, this.mats.moss);
+    moss.scale.set(1.3, 0.35, 1.3);
+    moss.position.set(0.1, 0.36, -0.05);
+    g.add(moss);
+  }
+
+  /** A windmill: the sails turn all the time. */
+  make_windmill(g, rnd) {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.62, 10), this.mats.ceramic);
+    tower.position.y = 0.31;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.22, 10), this.mats.red);
+    roof.position.y = 0.72;
+    const rot = new THREE.Group();
+    rot.position.set(0, 0.56, 0.2);
+    const hub = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), this.mats.darkSteel);
+    rot.add(hub);
+    for (let k = 0; k < 4; k++) {
+      const arm = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.012), this.mats.crate);
+      blade.position.y = 0.22;
+      arm.add(blade);
+      arm.rotation.z = (k / 4) * Math.PI * 2;
+      rot.add(arm);
+    }
+    const holder = new THREE.Group();
+    holder.add(tower, roof, rot);
+    holder.rotation.y = Math.floor(rnd() * 4) * Math.PI / 2;
+    g.add(holder);
+    this.blockers.push({ kind: 'spin', obj: rot, axis: 'z', speed: 1.4 + rnd() * 0.5 });
+  }
+
+  /** A big cog on a plate, turning slowly. */
+  make_gear(g, rnd) {
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.05, 20), this.mats.darkSteel);
+    plate.position.y = 0.025;
+    g.add(plate);
+    const cog = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.14, 20), this.mats.steel);
+    cog.add(body);
+    for (let k = 0; k < 12; k++) {
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.12), this.mats.steel);
+      const a = (k / 12) * Math.PI * 2;
+      tooth.position.set(Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34);
+      tooth.rotation.y = -a;
+      cog.add(tooth);
+    }
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.2, 10), this.mats.copper);
+    cog.add(axle);
+    cog.position.y = 0.14;
+    g.add(cog);
+    this.blockers.push({ kind: 'spin', obj: cog, axis: 'y', speed: (rnd() < 0.5 ? -1 : 1) * (0.8 + rnd() * 0.5) });
+  }
+
+  /** A crab scuttling back and forth inside its cell. */
+  make_crab(g, rnd) {
+    const crab = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), this.mats.red);
+    body.scale.set(1.3, 0.62, 1);
+    body.position.y = 0.12;
+    crab.add(body);
+    for (const sx of [-1, 1]) {
+      const claw = new THREE.Group();
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6), this.mats.red);
+      arm.rotation.x = Math.PI / 2; arm.position.set(0, 0, 0.07);
+      const pinch = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), this.mats.red);
+      pinch.scale.set(1, 0.7, 1.2); pinch.position.set(0, 0, 0.16);
+      claw.add(arm, pinch);
+      claw.position.set(sx * 0.2, 0.13, 0.1);
+      crab.add(claw);
+      this.blockers.push({ kind: 'claw', obj: claw, side: sx, ph: rnd() * 6 });
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), this.mats.ceramic);
+      eye.position.set(sx * 0.07, 0.24, 0.1);
+      crab.add(eye);
+      for (let l = 0; l < 3; l++) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), this.mats.red);
+        leg.rotation.z = Math.PI / 2 - sx * 0.35; leg.position.set(sx * 0.27, 0.06, -0.08 + l * 0.08);
+        crab.add(leg);
+      }
+    }
+    g.add(crab);
+    this.blockers.push({ kind: 'crab', obj: crab, ph: rnd() * 6, speed: 0.9 + rnd() * 0.6 });
   }
 
   make_rock(g, rnd) {
@@ -794,7 +950,7 @@ export class World {
     g.add(this.stub(0, this.mats.copper));
     g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.board.add(outer);
-    this.pump = { body, wheel, fan, needle, lampMat, speed: 0 };
+    this.pumps.push({ body, wheel, fan, needle, lampMat, speed: 0 });
     this.flowArrow(src, src.dir, 0x2f9bff, false);
   }
 
@@ -1164,13 +1320,59 @@ export class World {
 
   setPump(on) {
     this.pumpOn = on;
-    if (!this.pump) return;
-    this.pump.lampMat.color.set(on ? 0x0f5a1e : 0x5a1010);
-    this.pump.lampMat.emissive.set(on ? 0x30ff6a : 0xff2a2a);
+    for (const p of this.pumps) {
+      p.lampMat.color.set(on ? 0x0f5a1e : 0x5a1010);
+      p.lampMat.emissive.set(on ? 0x30ff6a : 0xff2a2a);
+    }
+  }
+
+  /** Segment meshes for a flow result (shared by the quick run and the slow live flow). */
+  _buildSegs(flow, pieces) {
+    const l = this.level;
+    const segs = [];
+    const mk = (x, y, a, b, t0, hump = 0) => {
+      const curve = new SegCurve(a, b, hump);
+      const geo = new THREE.TubeGeometry(curve, 16, WATER_R, 10, false);
+      const m = new THREE.Mesh(geo, this.mats.water);
+      m.userData.own = true; m.userData.seg = true;
+      this.cellPos(x, y, m.position);
+      geo.setDrawRange(0, 0);
+      this.waterLayer.add(m);
+      segs.push({ mesh: m, curve, t0, per: 60, n: 16 });
+    };
+    for (const s of l.sources || [l.source]) mk(s.x, s.y, -1, s.dir, -1);
+    for (const s of flow.segments) {
+      const p = pieces.get(s.x + ',' + s.y);
+      const hump = p && p.type === 'cross' && s.inSide % 2 === 1 ? HUMP : 0;
+      mk(s.x, s.y, s.inSide, s.outSide, s.t, hump);
+    }
+    flow.reached.forEach((t, i) => { if (t >= 0) { const d = l.drains[i]; mk(d.x, d.y, d.dir, -1, t); } });
+    return segs;
+  }
+
+  /**
+   * Slow live flow: the water front is at tile depth T and keeps creeping along whatever pipes exist
+   * right now. Call again whenever the pipes change (or T moves on); meshes are rebuilt only when the flow changes.
+   */
+  liveWater(flow, pieces, T) {
+    const sig = flow.segments.map((s) => s.x + ',' + s.y + ',' + s.inSide + ',' + s.outSide).join('|') + '#' + flow.reached.join(',');
+    if (!this.water || !this.water.live) {
+      this.clearWater(true);
+      this.water = { live: true, segs: [], events: [], end: 1e9, finished: false, leaked: false, sig: '', T };
+      this.setPump(true);
+    }
+    const w = this.water;
+    w.T = T;
+    if (w.sig !== sig) {
+      const layer = this.waterLayer;
+      while (layer.children.length) { const c = layer.children[0]; layer.remove(c); if (c.geometry) c.geometry.dispose(); }
+      w.segs = this._buildSegs(flow, pieces);
+      w.sig = sig;
+    }
   }
 
   /** Animate water through a flow result. onEvent('leak' | 'reach' | 'tile', info). */
-  runWater(flow, pieces, onDone, onEvent = () => {}) {
+  runWater(flow, pieces, onDone, onEvent = () => {}, { slow = false } = {}) {
     this.clearWater(true);
     const l = this.level;
     const segs = [];
@@ -1184,7 +1386,7 @@ export class World {
       this.waterLayer.add(m);
       segs.push({ mesh: m, curve, t0, per: 60, n: 16 });
     };
-    mk(l.source.x, l.source.y, -1, l.source.dir, -1);
+    for (const s of l.sources || [l.source]) mk(s.x, s.y, -1, s.dir, -1);
     for (const s of flow.segments) {
       const p = pieces.get(s.x + ',' + s.y);
       const hump = p && p.type === 'cross' && s.inSide % 2 === 1 ? HUMP : 0;
@@ -1201,7 +1403,8 @@ export class World {
     for (let t = 0; t < maxT; t++) events.push({ t, type: 'tile' });
     events.sort((a, b) => a.t - b.t);
     // Pump spins up first, then water starts moving.
-    this.water = { segs, events, start: performance.now() / 1000 + 0.9, end: maxT, onDone, onEvent, finished: false, leaked: false };
+    this.water = { segs, events, start: performance.now() / 1000 + 0.9, end: maxT, onDone, onEvent, finished: false, leaked: false, step: slow ? STEP * 2.6 : STEP };
+    this.waterSlow = slow;
     this.setPump(true);
   }
 
@@ -1285,7 +1488,7 @@ export class World {
     const w = this.water;
     let headIdx = 0;
     if (w) {
-      const tt = (now - w.start) / STEP;
+      const tt = w.live ? w.T : (now - w.start) / (w.step || STEP);
       for (const s of w.segs) {
         const f = clamp01(tt - s.t0);
         s.mesh.geometry.setDrawRange(0, Math.floor(f * s.n) * s.per);
@@ -1316,14 +1519,25 @@ export class World {
     for (let i = headIdx; i < this.heads.length; i++) this.heads[i].visible = false;
 
     // Pump: smooth spin-up / spin-down and vibration
-    if (this.pump) {
-      const p = this.pump;
+    for (const p of this.pumps) {
       p.speed += ((this.pumpOn ? 1 : 0) - p.speed) * Math.min(1, dt * (this.pumpOn ? 2.2 : 1.2));
       p.wheel.rotation.y += dt * 9 * p.speed;
       p.fan.rotation.z += dt * 40 * p.speed;
       p.body.position.set(Math.sin(now * 90) * 0.006 * p.speed, Math.abs(Math.sin(now * 70)) * 0.006 * p.speed, 0);
       const target = lerp(2.2, 0.6 + Math.sin(now * 20) * 0.05, p.speed);
       p.needle.rotation.y += (target - p.needle.rotation.y) * Math.min(1, dt * 5);
+    }
+    // Animated obstacles
+    this.lakeU.uTime.value = now;
+    for (const b of this.blockers) {
+      if (b.kind === 'spin') b.obj.rotation[b.axis] += dt * b.speed;
+      else if (b.kind === 'sway') { b.obj.rotation.z = Math.sin(now * 1.6 + b.ph) * b.amp; b.obj.rotation.x = Math.cos(now * 1.3 + b.ph) * b.amp * 0.7; }
+      else if (b.kind === 'pad') { b.obj.position.y = b.base.y + Math.sin(now * 1.8 + b.ph) * 0.008; b.obj.rotation.y += dt * 0.15; }
+      else if (b.kind === 'crab') {
+        const k = now * b.speed + b.ph;
+        b.obj.position.x = Math.sin(k) * 0.26;
+        b.obj.rotation.y = (Math.cos(k) > 0 ? 1 : -1) * Math.PI / 2 * 0.9 + Math.sin(k * 3) * 0.08;
+      } else if (b.kind === 'claw') b.obj.rotation.y = b.side * (0.18 + Math.max(0, Math.sin(now * 5 + b.ph)) * 0.35);
     }
     for (const tp of this.taps) {
       if (!tp.full) continue;

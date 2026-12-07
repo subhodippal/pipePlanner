@@ -1,6 +1,6 @@
 // Service worker: cache-first app shell so the game works offline.
 // Bump VERSION whenever you deploy changes.
-const VERSION = 'pipepath3d-v3';
+const VERSION = 'pipepath3d-v5';
 const ASSETS = [
   './',
   './index.html',

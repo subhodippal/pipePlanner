@@ -1,11 +1,14 @@
 // Board rules: water flow simulation and route solvers.
 import { DX, DY, opp, exitsFor, key } from './pipes.js';
 
+/** Every pump of a level (levels can have more than one). */
+export const sourcesOf = (level) => level.sources || [level.source];
+
 /** Lookup of static cells: key -> {kind: 'rock' | 'source' | 'drain', idx}. */
 export function staticCells(level) {
   const m = new Map();
   for (const [x, y] of level.rocks) m.set(key(x, y), { kind: 'rock' });
-  m.set(key(level.source.x, level.source.y), { kind: 'source' });
+  sourcesOf(level).forEach((s, idx) => m.set(key(s.x, s.y), { kind: 'source', idx }));
   level.drains.forEach((d, idx) => m.set(key(d.x, d.y), { kind: 'drain', idx }));
   return m;
 }
@@ -26,8 +29,7 @@ export function simulateFlow(level, pieces, statics = staticCells(level)) {
   const cells = new Set();
   const reached = level.drains.map(() => -1);
   const seen = new Set();
-  const { source } = level;
-  const queue = [{ x: source.x + DX[source.dir], y: source.y + DY[source.dir], inSide: opp(source.dir), t: 0, fx: source.x, fy: source.y }];
+  const queue = sourcesOf(level).map((source) => ({ x: source.x + DX[source.dir], y: source.y + DY[source.dir], inSide: opp(source.dir), t: 0, fx: source.x, fy: source.y }));
 
   for (let qi = 0; qi < queue.length && qi < 5000; qi++) {
     const s = queue[qi];
@@ -42,6 +44,8 @@ export function simulateFlow(level, pieces, statics = staticCells(level)) {
     if (st) {
       if (st.kind === 'drain' && s.inSide === level.drains[st.idx].dir) {
         if (reached[st.idx] < 0) reached[st.idx] = s.t;
+      } else if (st.kind === 'source' && s.inSide === sourcesOf(level)[st.idx].dir) {
+        // joined to another pump's outlet: the water simply meets, nothing spills
       } else leak();
       continue;
     }
@@ -66,8 +70,8 @@ export function simulateFlow(level, pieces, statics = staticCells(level)) {
  * (a fixed water lock counts as open, since the player can open it).
  * Returns [{x, y, tin, tout}] or null.
  */
-export function findPath(level, rng = Math.random, drain = level.drains[0]) {
-  const { w, h, source } = level;
+export function findPath(level, rng = Math.random, drain = level.drains[0], source = sourcesOf(level)[0]) {
+  const { w, h } = level;
   const statics = staticCells(level);
   const locked = new Map();
   for (const p of level.locked || []) locked.set(key(p.x, p.y), p);
@@ -219,4 +223,126 @@ export function findTree(level, rng = Math.random) {
   }
   for (const e of ends) add(idx(e.x, e.y), e.side);
   return masks;
+}
+
+
+// ---------------------------------------------------------------------------
+// Network builders used by the level generator
+// ---------------------------------------------------------------------------
+
+const shuffled = (arr, rng) => {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+};
+
+/**
+ * One connected pipe network joining several pumps / taps (a Steiner-style tree on the grid).
+ * terms: [{x, y, dir}] pumps and taps. avoid: Set of cell keys the network must not use.
+ * Returns Map key -> mask (openings each cell needs), or null. A cell where three or four
+ * branches meet needs a 3-way or 4-way joint.
+ */
+export function findNet(level, rng, terms, avoid = new Set()) {
+  const { w, h } = level;
+  const statics = staticCells(level);
+  const free = (x, y) => inBounds(level, x, y) && !statics.has(key(x, y)) && !avoid.has(key(x, y));
+  const ends = terms.map((t) => ({ x: t.x + DX[t.dir], y: t.y + DY[t.dir], side: opp(t.dir) }));
+  if (ends.some((e) => !free(e.x, e.y))) return null;
+  const masks = new Map();
+  const add = (x, y, d) => { const k = key(x, y); masks.set(k, (masks.get(k) || 0) | (1 << d)); };
+  const tree = new Set();
+
+  const order = shuffled(terms.map((_, i) => i), rng);
+  const first = ends[order[0]];
+  tree.add(key(first.x, first.y));
+  add(first.x, first.y, first.side);
+
+  for (const i of order.slice(1)) {
+    const e = ends[i];
+    add(e.x, e.y, e.side);
+    if (tree.has(key(e.x, e.y))) continue;
+    // shortest way from this end to the network built so far
+    const prev = new Map([[key(e.x, e.y), null]]);
+    const q = [{ x: e.x, y: e.y }];
+    let hit = null;
+    for (let qi = 0; qi < q.length && !hit; qi++) {
+      const c = q[qi];
+      for (const d of shuffled([0, 1, 2, 3], rng)) {
+        const nx = c.x + DX[d], ny = c.y + DY[d];
+        const k = key(nx, ny);
+        if (!free(nx, ny) || prev.has(k)) continue;
+        prev.set(k, { x: c.x, y: c.y, d });
+        if (tree.has(k)) { hit = { x: nx, y: ny }; break; }
+        q.push({ x: nx, y: ny });
+      }
+    }
+    if (!hit) return null;
+    for (let c = hit; ;) {
+      const p = prev.get(key(c.x, c.y));
+      if (!p) break;
+      add(p.x, p.y, p.d); add(c.x, c.y, opp(p.d));
+      tree.add(key(c.x, c.y));
+      c = { x: p.x, y: p.y };
+    }
+    tree.add(key(e.x, e.y));
+  }
+  return masks;
+}
+
+/**
+ * A second, separate route from one pump to one tap that is allowed to cross an existing
+ * network. It may only cross a straight piece, going straight over it at a right angle
+ * (that cell then needs a crossover). Returns { masks, crossings } or null.
+ * masks: Map key -> mask for the new cells; crossings: Set of keys of existing cells crossed.
+ */
+export function findCross(level, rng, from, to, net) {
+  const { w, h } = level;
+  const statics = staticCells(level);
+  const start = { x: from.x + DX[from.dir], y: from.y + DY[from.dir] };
+  const goal = { x: to.x + DX[to.dir], y: to.y + DY[to.dir] };
+  const toSide = opp(to.dir);
+  const straightAxis = (m) => (m === 0b0101 ? 0 : m === 0b1010 ? 1 : -1);
+  const okCell = (x, y) => inBounds(level, x, y) && !statics.has(key(x, y));
+  if (!okCell(start.x, start.y) || !okCell(goal.x, goal.y) || net.has(key(start.x, start.y)) || net.has(key(goal.x, goal.y))) return null;
+
+  const id = (x, y, d) => ((y * w + x) << 2) | d;
+  const prev = new Map([[id(start.x, start.y, from.dir), -1]]);
+  const q = [id(start.x, start.y, from.dir)];
+  let end = -1;
+  for (let qi = 0; qi < q.length && end < 0; qi++) {
+    const cur = q[qi];
+    const d = cur & 3, c = cur >> 2, x = c % w, y = (c / w) | 0;
+    const crossing = net.has(key(x, y));
+    if (!crossing && x === goal.x && y === goal.y && [d, (d + 1) & 3, (d + 3) & 3].includes(toSide)) { end = cur; break; }
+    const exits = crossing ? [d] : shuffled([d, (d + 1) & 3, (d + 3) & 3], rng);
+    for (const e of exits) {
+      const nx = x + DX[e], ny = y + DY[e];
+      if (!okCell(nx, ny)) continue;
+      const nk = key(nx, ny);
+      if (net.has(nk)) {
+        const ax = straightAxis(net.get(nk));
+        if (ax < 0 || ax === e % 2) continue; // only cross a straight piece, at a right angle
+      }
+      const nid = id(nx, ny, e);
+      if (prev.has(nid)) continue;
+      prev.set(nid, cur);
+      q.push(nid);
+    }
+  }
+  if (end < 0) return null;
+
+  const cells = [];
+  for (let cur = end; cur >= 0; cur = prev.get(cur)) cells.push(cur);
+  cells.reverse();
+  const masks = new Map(), crossings = new Set(), seenCell = new Set();
+  for (let i = 0; i < cells.length; i++) {
+    const d = cells[i] & 3, c = cells[i] >> 2, x = c % w, y = (c / w) | 0;
+    const k = key(x, y);
+    if (seenCell.has(k)) return null; // the route doubled back over itself
+    seenCell.add(k);
+    if (net.has(k)) { crossings.add(k); continue; }
+    const exit = i + 1 < cells.length ? cells[i + 1] & 3 : toSide;
+    masks.set(k, (1 << opp(d)) | (1 << exit));
+  }
+  return { masks, crossings };
 }

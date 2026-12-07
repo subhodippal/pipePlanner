@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Pipe Path 3D</title>
-  <meta name="description" content="A 3D plumbing puzzle. Join pipes to carry water from the pump to the taps using the shortest route. 40 levels, works offline.">
+  <meta name="description" content="A 3D plumbing puzzle. Join pipes to carry water from the pump to the taps using the shortest route. 40 levels, several pumps and taps, works offline.">
   <meta name="theme-color" content="#0b7fc7">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -34,6 +34,7 @@
       <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></symbol>
       <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17h.01"/></symbol>
       <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 3h5"/></symbol>
       <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M3 12h5a4 4 0 0 1 4 4v5M12 3v5a4 4 0 0 0 4 4h5"/></symbol>
       <symbol id="i-tap" viewBox="0 0 24 24"><path d="M4 8h9a3 3 0 0 1 3 3v2"/><path d="M8 5v3M5 5h6"/><path d="M16 17c0 1.1-.6 2-1.2 2s-1.2-.9-1.2-2 1.2-2.6 1.2-2.6S16 15.9 16 17z" fill="currentColor"/></symbol>
@@ -60,6 +61,7 @@
         <div class="chips">
           <span class="chip" title="Shortest route (for 3 stars)"><svg><use href="#i-target"/></svg>Goal <b id="goalBest">0</b></span>
           <span class="chip live" title="Pipes linked to the pump"><svg><use href="#i-link"/></svg>Used <b id="goalUsed">0</b></span>
+          <span class="chip timer hidden" id="timerChip" title="Planning time. When it runs out the pump starts by itself"><svg><use href="#i-clock"/></svg><b id="timerVal">0:00</b></span>
           <span class="chip taps" id="tapChip" title="Taps with water"><svg><use href="#i-tap"/></svg>Taps <b id="tapCount">0/1</b></span>
         </div>
       </div>

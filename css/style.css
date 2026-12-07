@@ -356,3 +356,13 @@ h2 { margin: 0; text-align: center; font-weight: 900; font-size: 23px; }
     radial-gradient(ellipse at 50% 120%, #bfe9ff 0%, transparent 60%),
     linear-gradient(180deg, #4fb3f0 0%, #8fd3fa 55%, #c9ecff 100%) !important;
 }
+
+/* planning timer */
+.chip.timer { background: #fff3d6; }
+.chip.timer.low { background: #ffe0b8; }
+.chip.timer.low b { color: #b45309; }
+.chip.timer.crit { background: #ffd0cc; animation: timerPulse .5s ease-in-out infinite alternate; }
+.chip.timer.crit b { color: #c0281d; }
+@keyframes timerPulse { to { transform: scale(1.12); } }
+
+body.flowing .flow-btn, body.flowing #btnUndo, body.flowing #btnReset { opacity: .45; }
